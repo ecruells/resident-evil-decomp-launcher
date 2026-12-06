@@ -1,1 +1,1 @@
-# resident-evil-decomp-installer
+# resident-evil-decomp-launcher
