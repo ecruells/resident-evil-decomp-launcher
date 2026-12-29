@@ -1,0 +1,122 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Keeps a release PR from Conventional Commits; merging it tags the version
+  # and creates the release the packages below are attached to.
+  release-please:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  windows:
+    needs: release-please
+    if: always() && needs.release-please.result != 'failure'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || github.sha }}
+      # Ninja with the runner's own toolset: naming a Visual Studio generator
+      # breaks whenever the image moves to the next one.
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          arch: win64_msvc2022_64
+          cache: true
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build and package
+        run: ./build.ps1 -Generator Ninja -Package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+      - name: Attach to the release
+        if: needs.release-please.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.release-please.outputs.tag_name }}" (Get-ChildItem dist).FullName --clobber
+
+  # 22.04 keeps the AppImage's glibc requirement at 2.35.
+  linux:
+    needs: release-please
+    if: always() && needs.release-please.result != 'failure'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || github.sha }}
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libgl1-mesa-dev libegl1 libfontconfig1 libfreetype6 \
+            libxkbcommon-dev libxkbcommon-x11-0 libdbus-1-3 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libxcb-xkb1 libxcb-xfixes0 libxcb-sync1 libxcb-shm0
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: linux
+          arch: linux_gcc_64
+          cache: true
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          cmake --build build
+          build/relauncher_cli selftest
+      - name: AppImage
+        run: |
+          version="$(sed -nE 's/.*VERSION ([0-9.]+) .*x-release-please.*/\1/p' CMakeLists.txt)"
+          tools="$RUNNER_TEMP/linuxdeploy"; mkdir -p "$tools" dist
+          base=https://github.com/linuxdeploy
+          curl -fsSL -o "$tools/linuxdeploy" \
+            "$base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
+          curl -fsSL -o "$tools/linuxdeploy-plugin-qt" \
+            "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
+          chmod +x "$tools"/*
+          export APPIMAGE_EXTRACT_AND_RUN=1 QMAKE="$QT_ROOT_DIR/bin/qmake"
+          export QML_SOURCES_PATHS="$PWD/src/app/qml"
+          export LD_LIBRARY_PATH="$QT_ROOT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export OUTPUT="dist/resident-evil-decomp-launcher-$version-linux-x86_64.AppImage"
+          "$tools/linuxdeploy" --appdir "$RUNNER_TEMP/AppDir" \
+            --executable build/src/app/relauncher \
+            --desktop-file packaging/linux/relauncher.desktop \
+            --icon-file packaging/linux/relauncher.png \
+            --plugin qt --output appimage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+      - name: Attach to the release
+        if: needs.release-please.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.release-please.outputs.tag_name }}" dist/* --clobber
