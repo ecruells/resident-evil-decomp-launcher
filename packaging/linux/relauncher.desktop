@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Resident Evil Decomp Launcher
+Comment=Install and play the Resident Evil decompilation
+Exec=relauncher
+Icon=relauncher
+Categories=Game;
+Terminal=false

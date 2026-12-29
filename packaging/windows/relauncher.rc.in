@@ -1,0 +1,22 @@
+#include <winver.h>
+1 ICON "@PROJECT_SOURCE_DIR@/packaging/windows/icon.ico"
+1 VERSIONINFO
+FILEVERSION @RC_VERSION@
+PRODUCTVERSION @RC_VERSION@
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904E4"
+    BEGIN
+      VALUE "FileDescription", "Resident Evil Decomp Launcher"
+      VALUE "ProductName", "Resident Evil Decomp Launcher"
+      VALUE "ProductVersion", "@PROJECT_VERSION@"
+      VALUE "FileVersion", "@PROJECT_VERSION@"
+      VALUE "OriginalFilename", "relauncher.exe"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1252
+  END
+END
