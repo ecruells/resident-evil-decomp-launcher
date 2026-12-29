@@ -15,6 +15,7 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <clocale>
 #include <cstdio>
 
 int main(int argc, char** argv) {
@@ -22,6 +23,9 @@ int main(int argc, char** argv) {
     QCoreApplication::setApplicationName("Resident Evil Decomp Launcher");
     QCoreApplication::setApplicationVersion(LAUNCHER_VERSION);
     QGuiApplication app(argc, argv);
+    // On Unix, Qt has just adopted the system's locale for the C library too. The core
+    // formats and parses numbers for ffmpeg with it, and those need a decimal point.
+    std::setlocale(LC_NUMERIC, "C");
     const QStringList args = app.arguments();
     if (args.size() >= 4 && args[1] == "--apply-update")
         return Updater::applyUpdate(args[2], args[3].toLongLong());
