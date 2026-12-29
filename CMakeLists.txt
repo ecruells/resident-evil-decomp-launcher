@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ResidentEvilDecompLauncher VERSION 0.2.0 LANGUAGES C CXX)  # x-release-please-version
+project(ResidentEvilDecompLauncher VERSION 0.2.1 LANGUAGES C CXX)  # x-release-please-version
 
 # Resident Evil Decomp Launcher: installs the game build and its assets, starts
 # the game and edits its settings. Three targets:
